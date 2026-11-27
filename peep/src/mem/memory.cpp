@@ -41,3 +41,28 @@ void walk_memory(HANDLE proc) {
         addr = reinterpret_cast<uint8_t*>(next);
     }
 }
+
+
+std::optional<std::vector<uint8_t>>
+read_bytes(HANDLE proc, const void* addr, size_t size) {
+    std::vector<uint8_t> buf(size);
+    SIZE_T n = 0;
+    if (!ReadProcessMemory(proc, addr, buf.data(), size, &n))
+        return std::nullopt;
+    buf.resize(n);   // только фактически прочитанное
+    return buf;
+}
+
+uintptr_t find_image_base(HANDLE proc) {
+    uint8_t* addr = nullptr;
+    MEMORY_BASIC_INFORMATION mbi{};
+    while (VirtualQueryEx(proc, addr, &mbi, sizeof(mbi))) {
+        if (mbi.State == MEM_COMMIT && mbi.Type == MEM_IMAGE)
+            return reinterpret_cast<uintptr_t>(mbi.AllocationBase);
+        uintptr_t next =
+            reinterpret_cast<uintptr_t>(mbi.BaseAddress) + mbi.RegionSize;
+        if (next <= reinterpret_cast<uintptr_t>(addr)) break;
+        addr = reinterpret_cast<uint8_t*>(next);
+    }
+    return 0;
+}
